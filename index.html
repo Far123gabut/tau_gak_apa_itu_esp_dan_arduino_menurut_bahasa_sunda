@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MY CMD</title>
+  <style>
+    body {
+      margin: 0;
+      height: 100vh;
+      background-color: #000;
+      color: #e6e6e6;
+      font-family: Consolas, "Courier New", monospace;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      font-size: 16px; /* ukuran teks dasar */
+    }
+    #output {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    #prompt-line {
+      display: flex;
+      align-items: center;
+      padding: 12px;
+      font-size: 16px;
+    }
+    #path {
+      color: #e1d4fa;
+      margin-right: 6px;
+    }
+    #cmdline {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: inherit;
+      font-family: inherit;
+      font-size: 14px;
+    }
+    .line {
+      font-size: 12px;
+      line-height: 1.6;
+    }
+    .muted { color: #9a9a9a; }
+    .err { color: #ff7b7b; }
+
+    #matrixCanvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="matrixCanvas"></canvas>
+  <div id="output"></div>
+  <div id="prompt-line">
+    <div id="path">KETIK PERINTAH &gt;</div>
+    <input id="cmdline" autofocus />
+  </div>
+
+  <script>
+    const output = document.getElementById('output');
+    const input = document.getElementById('cmdline');
+    const canvas = document.getElementById('matrixCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let matrixAnim;
+    const history = [];
+    let histIndex = -1;
+
+    const COMMANDS = {
+      alat() {
+        printLine('DAFTAR PERINTAH YANG TERSEDIA:');
+        printLine('  WARNA          ');
+        printLine('  WAKTU          ');
+        printLine('  TANGGAL        ');
+        printLine('  MODE BEBAS     ');
+        printLine('  HAPUS          ');
+        printLine('  TENTANG        ');
+      },
+      hapus() {
+        output.innerHTML = '';
+      },
+      tanggal() {
+        printLine(new Date().toLocaleDateString());
+      },
+      waktu() {
+        printLine(new Date().toLocaleTimeString());
+      },
+      tentang() {
+        printLine('CMD CUSTOM BY FARIS — VERSI BAHASA INDONESIA BUKAN BAHASA INGGRIS.');
+      },
+      warna(args) {
+        const warna = args.join(' ').toLowerCase();
+        const warnaList = {
+          hitam: '#000000', putih: '#ffffff', abu: '#cccccc', merah: 'red',
+          hijau: 'lime', biru: 'aqua', kuning: 'yellow', ungu: 'violet',
+          jingga: 'orange', pink: 'pink', coklat: 'brown', emas: 'gold',
+          perak: 'silver', cyan: 'cyan', magenta: 'magenta', navy: 'navy',
+          hijau_tua: 'darkgreen', merah_tua: 'darkred', biru_tua: 'darkblue', abu_tua: '#555555'
+        };
+        if (warnaList[warna]) {
+          document.querySelectorAll('*').forEach(el => el.style.color = warnaList[warna]);
+          printLine(`SEMUA TEKS DIUBAH JADI WARNA ${warna.toUpperCase()}`);
+        } else {
+          printLine(`WARNA "${warna}" GAK DIKENALI. PILIHAN:`);
+          printLine(Object.keys(warnaList).join(', '));
+        }
+      },
+      mode(args) {
+        const subMode = args[1]?.toLowerCase();
+        const angka = args.find(a => !isNaN(parseInt(a)));
+        const waktu = angka ? parseInt(angka) : 5;
+
+        if (args[0]?.toLowerCase() === 'bebas') {
+          if (subMode === 'a') {
+            printLine(`MODE BEBAS A (HUJAN ANGKA) DIAKTIFKAN SELAMA ${waktu} DETIK...`);
+            startCanvasEffect(waktu, 'rain');
+          } else if (subMode === 'b') {
+            printLine(`MODE BEBAS B (BARIS ANGKA) DIAKTIFKAN SELAMA ${waktu} DETIK...`);
+            startCanvasEffect(waktu, 'baris');
+          } else {
+            printLine('GUNAKAN: MODE BEBAS A 5 DETIK ATAU MODE BEBAS B 5 DETIK');
+          }
+        } else {
+          printLine('PERINTAH TIDAK DIKENAL".');
+        }
+      }
+    };
+
+    function printLine(text, cls) {
+      const div = document.createElement('div');
+      div.className = 'line' + (cls ? ' ' + cls : '');
+      div.textContent = text;
+      output.appendChild(div);
+      output.scrollTop = output.scrollHeight;
+    }
+
+    function handleCommand(command) {
+      if (!command.trim()) return;
+      printLine(`> ${command.toUpperCase()}`, 'muted');
+      const [cmd, ...args] = command.split(/\s+/);
+      const fn = COMMANDS[cmd.toLowerCase()];
+      if (fn) fn(args);
+      else printLine(`'${cmd.toUpperCase()}' GAK ADA DI PERINTAH.`, 'err');
+    }
+
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        handleCommand(input.value);
+        history.unshift(input.value);
+        histIndex = -1;
+        input.value = '';
+      } else if (e.key === 'ArrowUp') {
+        if (history.length) {
+          histIndex = Math.min(histIndex + 1, history.length - 1);
+          input.value = history[histIndex];
+        }
+        e.preventDefault();
+      } else if (e.key === 'ArrowDown') {
+        if (history.length) {
+          histIndex = Math.max(histIndex - 1, -1);
+          input.value = histIndex === -1 ? '' : history[histIndex];
+        }
+        e.preventDefault();
+      }
+    });
+
+    function startCanvasEffect(detik, type) {
+      canvas.style.display = 'block';
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const fontSize = 18; 
+      const columns = Math.floor(canvas.width / fontSize);
+      const drops = Array.from({ length: columns }).fill(1);
+      const colorNow = getComputedStyle(document.body).color;
+
+      function drawRain() {
+        ctx.fillStyle = 'rgba(0,0,0,0.05)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = colorNow;
+        ctx.font = fontSize + 'px monospace';
+        for (let i = 0; i < drops.length; i++) {
+          const text = Math.random() > 0.5 ? '1' : '0';
+          ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+          if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+          drops[i]++;
+        }
+        matrixAnim = requestAnimationFrame(drawRain);
+      }
+
+      function drawBaris() {
+        ctx.fillStyle = 'rgba(0,0,0,0.2)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = colorNow;
+        ctx.font = fontSize + 'px monospace';
+        for (let y = 0; y < canvas.height; y += fontSize) {
+          const line = Array(columns).fill(0).map(() => (Math.random() > 0.5 ? '1' : '0')).join('');
+          ctx.fillText(line, 0, y);
+        }
+        matrixAnim = requestAnimationFrame(drawBaris);
+      }
+
+      input.disabled = true;
+      if (type === 'rain') drawRain();
+      else drawBaris();
+
+      setTimeout(() => {
+        cancelAnimationFrame(matrixAnim);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        canvas.style.display = 'none';
+        printLine(`MODE BEBAS ${type === 'rain' ? 'A' : 'B'} SELESAI (${detik} DETIK).`);
+        input.disabled = false;
+        input.focus();
+      }, detik * 1000);
+    }
+
+    printLine('');
+    printLine('');
+    printLine('SELAMAT DATANG DI CMD CUSTOM.');
+    printLine('(c) FARIS COPYRIHT.');
+  </script>
+</body>
+</html>
